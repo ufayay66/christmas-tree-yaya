@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Merry Christmas · 星钻圣诞树</title>
+  <link rel="stylesheet" href="./style.css?v=40" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/examples/jsm/",
+        "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container" aria-label="3D 星钻圣诞树画布"></div>
+
+  <!-- 顶部居中 B款大师长尾飘逸体 · 轻弧环星 -->
+  <header class="top-header" id="topHeader">
+    <svg class="arc-title-svg" viewBox="0 0 640 112" aria-label="Merry Christmas">
+      <defs>
+        <path id="merryArcPath" d="M 42,102 Q 320,16 598,102" fill="none" />
+        <linearGradient id="merryArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#ffffff" />
+          <stop offset="50%" id="arcStopMid" stop-color="#b7e4ff" />
+          <stop offset="100%" stop-color="#ffffff" />
+        </linearGradient>
+      </defs>
+      <text class="arc-title-text" fill="url(#merryArcGrad)" text-anchor="middle">
+        <textPath href="#merryArcPath" startOffset="50%">Merry Christmas</textPath>
+      </text>
+    </svg>
+  </header>
+
+  <!-- 右侧可收起极简拉手（默认收起侧边栏，把纯净星空还给画面） -->
+  <button class="dock-tab" id="toggleUiBtn" title="展开或收起控制侧边栏 (H)">
+    <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="1.8" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="11" cy="17" r="1.8" fill="currentColor" stroke="none"/></svg>
+    <span>控制台</span>
+  </button>
+
+  <!-- 底部极简悬浮微光圆钮 -->
+  <nav class="bottom-bar" id="bottomBar" aria-label="快捷控制">
+    <button class="orb-btn" id="replayBtn" title="重播星星螺旋点亮动画 (R)">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+    </button>
+    <button class="orb-btn active" data-shape-quick="tree" title="星钻圣诞树">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L5.5 13h4L6.5 19h11l-3-6h4L12 3z"/><line x1="12" y1="19" x2="12" y2="21.5"/></svg>
+    </button>
+    <span class="bar-divider" aria-hidden="true"></span>
+    <button class="orb-btn" id="quickBlessingBtn" title="烟花祝福">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="8.5" y2="8.5"/><line x1="15.5" y1="15.5" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="15.5" y2="8.5"/><line x1="8.5" y1="15.5" x2="5.6" y2="18.4"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button class="orb-btn" id="quickPhotoBtn" title="抽一张回忆照片">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9.2" cy="9.5" r="1.4"/><path d="M20 15.5l-4.2-4.2a1.2 1.2 0 0 0-1.7 0L7 18.5"/></svg>
+    </button>
+    <span class="bar-divider" aria-hidden="true"></span>
+    <button class="orb-btn" id="quickGestureBtn" title="手势控制">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a1.5 1.5 0 0 0-3 0v3"/><path d="M15 9V4.5a1.5 1.5 0 0 0-3 0V9"/><path d="M12 9V5.5a1.5 1.5 0 0 0-3 0V12"/><path d="M9 12V8.5a1.5 1.5 0 0 0-3 0V15a6 6 0 0 0 6 6h1.5a5.5 5.5 0 0 0 5.5-5.5V11a1.5 1.5 0 0 0-3 0"/></svg>
+    </button>
+  </nav>
+
+  <!-- 右侧可收起透明侧边栏抽屉（默认收起） -->
+  <aside class="dock ui-hidden" id="controlDock">
+    <div class="dock-head">
+      <div class="dock-brand">
+        <svg class="brand-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 6.8L21 11.5l-6.8 2.2L12 20.5l-2.2-6.8L3 11.5l6.8-2.2L12 2.5z"/></svg>
+        <span class="dock-title">星海控制台</span>
+      </div>
+      <button class="dock-close" id="closeDockBtn" title="收起侧边栏 (H)" aria-label="收起侧边栏">
+        <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+      </button>
+    </div>
+
+    <div class="dock-body">
+      <section class="dock-section">
+        <div class="dock-label">星海主题</div>
+        <div class="pill-grid" id="themeGroup">
+          <button class="pill theme-pill active" data-theme="silver">
+            <span class="gem-dot gem-silver" aria-hidden="true"></span>
+            <span class="pill-text">星海银钻</span>
+          </button>
+          <button class="pill theme-pill" data-theme="emerald">
+            <span class="gem-dot gem-emerald" aria-hidden="true"></span>
+            <span class="pill-text">祖母绿夜</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="dock-section">
+        <div class="dock-label">粒子形态</div>
+        <div class="pill-grid" id="shapeGroup">
+          <button class="pill icon-pill active" data-shape="tree">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L5.5 13h4L6.5 19h11l-3-6h4L12 3z"/><line x1="12" y1="19" x2="12" y2="21.5"/></svg>
+            <span class="pill-text">星钻圣诞树</span>
+          </button>
+          <button class="pill icon-pill" data-shape="nebula">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.5 4.2 4.2 1.5-4.2 1.5-1.5 4.2-1.5-4.2-4.2-1.5 4.2-1.5L12 3.5z"/><circle cx="18" cy="17" r="1.1" fill="currentColor" stroke="none"/><circle cx="6.5" cy="17.5" r="0.9" fill="currentColor" stroke="none"/></svg>
+            <span class="pill-text">散落星云</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="dock-section">
+        <div class="dock-label">星光仪式</div>
+        <div class="pill-grid">
+          <button class="pill icon-pill" id="replayDockBtn" title="重播星星螺旋点亮动画 (R)">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span class="pill-text">重播点亮</span>
+          </button>
+          <button class="pill icon-pill" id="rainBtn" title="天降钻石银河雨">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5L9 15"/><path d="M14 5L6 13"/><path d="M19 10l-5 5"/><path d="M8.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"/></svg>
+            <span class="pill-text">钻石银河雨</span>
+          </button>
+          <button class="pill icon-pill" id="auroraBtn" title="地起极光星潮升空">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18c2.5-5 5.5-7 8-12 2.5 5 5.5 7 8 12"/><path d="M7 20c2-3.5 3.5-5 5-8 1.5 3 3 4.5 5 8"/></svg>
+            <span class="pill-text">极光星潮</span>
+          </button>
+          <button class="pill icon-pill" id="fireworkBtn" title="摇滚手势（食+小指）也可触发五彩烟花">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="8.5" y2="8.5"/><line x1="15.5" y1="15.5" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="15.5" y2="8.5"/><line x1="8.5" y1="15.5" x2="5.6" y2="18.4"/></svg>
+            <span class="pill-text">五彩烟花</span>
+          </button>
+          <button class="pill icon-pill" id="wishBtn" title="放飞许愿星">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 3 14.7 8.6 21 9.5 16.4 13.9 17.5 20.1 12 17.2 6.5 20.1 7.6 13.9 3 9.5 9.3 8.6 12 3"/></svg>
+            <span class="pill-text">放飞许愿星</span>
+          </button>
+          <button class="pill icon-pill" id="santaBtn" title="竖大拇指也可召唤星光雪橇洒礼物">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="4" rx="1"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/><line x1="12" y1="9" x2="12" y2="21"/><path d="M12 9H8.5a2.5 2.5 0 1 1 0-5C11 4 12 9 12 9z"/><path d="M12 9h3.5a2.5 2.5 0 1 0 0-5C13 4 12 9 12 9z"/></svg>
+            <span class="pill-text">星光雪橇</span>
+          </button>
+        </div>
+        <button class="dock-row" id="blessingBtn" title="输入祝福语，以细腻烟花形式在夜空绽放持续 6 秒">
+          <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3z"/><path d="M5 19h14"/><path d="M8 15.5l-1.5 3.5"/><path d="M16 15.5l1.5 3.5"/></svg>
+          <span class="row-label">烟花祝福</span>
+          <svg class="row-arrow" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+        </button>
+      </section>
+
+      <section class="dock-section">
+        <div class="dock-label">回忆相册</div>
+        <div class="action-col">
+          <button class="dock-row active" id="togglePhotosBtn">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 3 20 12 12 21 4 12 12 3"/><circle cx="12" cy="12" r="2"/></svg>
+            <span class="row-label">记忆星片</span>
+            <span class="row-switch" aria-hidden="true"></span>
+          </button>
+          <div class="pill-grid">
+            <button class="pill icon-pill" id="randomPhotoBtn" title="按序召唤树上的回忆照片">
+              <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2.5"/><circle cx="9.2" cy="9.5" r="1.4"/><path d="M20 15.5l-4.2-4.2a1.2 1.2 0 0 0-1.7 0L7 18.5"/></svg>
+              <span class="pill-text">抽取回忆</span>
+            </button>
+            <label class="pill icon-pill file-btn" title="可多选本地照片，仅保存在当前浏览器">
+              <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="pill-text">添加照片</span>
+              <input type="file" id="photoFileInput" accept="image/*" multiple hidden />
+            </label>
+          </div>
+          <button class="dock-row danger-row" id="clearPhotosBtn" hidden>
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 20L5 6"/></svg>
+            <span class="row-label">清空导入照片</span>
+            <svg class="row-arrow" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="dock-section">
+        <div class="dock-label">声景与交互</div>
+        <div class="action-col">
+          <button class="dock-row" id="musicBtn">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span class="row-label">八音盒律动</span>
+            <span class="row-switch" aria-hidden="true"></span>
+          </button>
+          <button class="dock-row" id="liveListenBtn" title="实时收音联动网易云/外放音乐">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="21.5"/></svg>
+            <span class="row-label">外放收音联动</span>
+            <span class="row-switch" aria-hidden="true"></span>
+          </button>
+          <button class="dock-row" id="tabAudioBtn" title="佩戴耳机时捕获浏览器标签页音频">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13" width="4" height="7" rx="1.8"/><rect x="17" y="13" width="4" height="7" rx="1.8"/></svg>
+            <span class="row-label">捕获网页音频</span>
+            <span class="row-switch" aria-hidden="true"></span>
+          </button>
+          <label class="dock-row file-btn" title="选择本地音频文件并随节奏律动">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/></svg>
+            <span class="row-label">导入本地音乐</span>
+            <svg class="row-arrow" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+            <input type="file" id="musicFileInput" accept="audio/*" hidden />
+          </label>
+          <button class="dock-row" id="gestureBtn" title="开启摄像头离线单/双手隔空手势控制">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a1.5 1.5 0 0 0-3 0v3"/><path d="M15 9V4.5a1.5 1.5 0 0 0-3 0V9"/><path d="M12 9V5.5a1.5 1.5 0 0 0-3 0V12"/><path d="M9 12V8.5a1.5 1.5 0 0 0-3 0V15a6 6 0 0 0 6 6h1.5a5.5 5.5 0 0 0 5.5-5.5V11a1.5 1.5 0 0 0-3 0"/></svg>
+            <span class="row-label">手势控制</span>
+            <span class="row-switch" aria-hidden="true"></span>
+          </button>
+          <button class="dock-row" id="gestureGuideBtn" title="查看全部单手、魔法指尖与双手隔空手势玩法">
+            <svg class="ui-ico row-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 1c0 1.6-2.5 2-2.5 3.3"/><circle cx="12" cy="16.8" r="0.8" fill="currentColor" stroke="none"/></svg>
+            <span class="row-label">手势互动图鉴</span>
+            <svg class="row-arrow" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+          </button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 摄像头手势预览窗（底部内嵌极简小图标手势提示，实时高亮） -->
+  <div class="cam-box" id="camBox" hidden>
+    <div class="cam-video-wrap">
+      <video id="webcam" autoplay playsinline muted></video>
+      <button class="cam-guide-pill" id="camGuideBtn" title="查看手势详细说明">?</button>
+    </div>
+    <div class="cam-hints" id="camHints" aria-label="可用手势">
+      <div class="cam-chip" data-pose="PEACE" title="比耶（剪刀手）：打开照片 · 再比关闭 · 再比换下一张">
+        <svg class="cam-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M12 11V4.5a1.5 1.5 0 0 1 3 0V12"/><path d="M7.5 13.5a4.5 4.5 0 0 0 9 0V12"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+        <span>耶·照片</span>
+      </div>
+      <div class="cam-chip" data-pose="FIST" title="握拳：收起照片 / 聚拢圣诞树">
+        <svg class="cam-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="7" width="12" height="11" rx="4.5"/><line x1="9.5" y1="7" x2="9.5" y2="11.5"/><line x1="12.5" y1="7" x2="12.5" y2="11.5"/><line x1="15.5" y1="7.5" x2="15.5" y2="11.5"/></svg>
+        <span>握·收照</span>
+      </div>
+      <div class="cam-chip" data-pose="OPEN" title="五指张开：散开星云 · 移掌旋转">
+        <svg class="cam-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a1.5 1.5 0 0 0-3 0v3"/><path d="M15 9V4.5a1.5 1.5 0 0 0-3 0V9"/><path d="M12 9V5.5a1.5 1.5 0 0 0-3 0V12"/><path d="M9 12V8.5a1.5 1.5 0 0 0-3 0V15a6 6 0 0 0 6 6h1.5a5.5 5.5 0 0 0 5.5-5.5V11a1.5 1.5 0 0 0-3 0"/></svg>
+        <span>张·星云</span>
+      </div>
+      <div class="cam-chip" data-pose="THUMB_UP" title="竖大拇指：召唤星光雪橇洒礼物">
+        <svg class="cam-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4.5A1.5 1.5 0 0 1 3 18.5v-6A1.5 1.5 0 0 1 4.5 11H7z"/><path d="M7 11l3.2-6.4A1.8 1.8 0 0 1 13.5 5.5V10h4.2a2 2 0 0 1 2 2.4l-1.1 5.6a2.5 2.5 0 0 1-2.5 2H7"/></svg>
+        <span>赞·雪橇</span>
+      </div>
+      <div class="cam-chip cam-chip-wide" data-pose="ROCK" title="摇滚手势（食+小指）：绽放五彩烟花">
+        <svg class="cam-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13V5a1.4 1.4 0 0 1 2.8 0v6"/><path d="M14.2 11V5.5a1.4 1.4 0 0 1 2.8 0V14a5 5 0 0 1-5 5h-.5a4.5 4.5 0 0 1-4.5-4.5V13"/><path d="M9.8 11h4.4"/></svg>
+        <span>摇滚（食+小指）· 五彩烟花</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 手势互动图鉴浮层 -->
+  <div class="modal-mask" id="gestureGuideModal" hidden>
+    <div class="guide-card">
+      <div class="guide-head">
+        <div class="dock-brand">
+          <svg class="brand-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.2 6.8L21 11.5l-6.8 2.2L12 20.5l-2.2-6.8L3 11.5l6.8-2.2L12 2.5z"/></svg>
+          <h3>手势互动图鉴</h3>
+        </div>
+        <button class="dock-close" id="closeGuideBtn" aria-label="关闭图鉴">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="guide-groups">
+        <div class="guide-group">
+          <div class="guide-group-title">比耶看照片（最精准 · 零误触）</div>
+          <div class="guide-grid">
+            <div class="guide-item"><span class="g-key">比耶（V 字手势）</span><span class="g-val">比一下打开照片 · 再比关闭 · 再比打开下一张（循环）</span></div>
+            <div class="guide-item"><span class="g-key">握拳（停顿片刻）</span><span class="g-val">收起照片挂回树梢 / 聚拢圣诞树</span></div>
+          </div>
+        </div>
+        <div class="guide-group">
+          <div class="guide-group-title">单手姿态</div>
+          <div class="guide-grid">
+            <div class="guide-item"><span class="g-key">五指张开</span><span class="g-val">散开星云 · 移掌 3D 环绕视角</span></div>
+            <div class="guide-item"><span class="g-key">握拳</span><span class="g-val">聚拢星钻圣诞树</span></div>
+            <div class="guide-item"><span class="g-key">竖大拇指</span><span class="g-val">召唤星光雪橇洒水晶礼盒</span></div>
+            <div class="guide-item"><span class="g-key">摇滚（食+小指）</span><span class="g-val">左右高空盛大五彩烟花</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 放飞许愿星浮层 -->
+  <div class="modal-mask" id="wishModal" hidden>
+    <div class="wish-card">
+      <h3>写下一颗许愿星</h3>
+      <p class="wish-tip">写完点放飞，它会化成一颗碎钻流星盘旋升上树顶绽放。</p>
+      <textarea id="wishInput" rows="3" maxlength="80" placeholder="写下今晚的小心愿…"></textarea>
+      <div class="wish-actions">
+        <button class="ghost-btn" id="wishCancelBtn">取消</button>
+        <button class="primary-btn" id="wishSendBtn">放飞到树顶 ★</button>
+      </div>
+      <div class="wish-wall" id="wishWall"></div>
+    </div>
+  </div>
+
+  <!-- 烟花祝福输入浮层（极简暗夜玻璃卡片） -->
+  <div class="modal-mask blessing-mask" id="blessingModal" hidden>
+    <div class="blessing-card" role="dialog" aria-labelledby="blessingTitle">
+      <div class="blessing-head">
+        <div class="blessing-title-wrap">
+          <svg class="blessing-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9L12 2.5z"/></svg>
+          <h3 id="blessingTitle">烟花祝福</h3>
+        </div>
+        <button type="button" class="blessing-close" id="blessingCancelBtn" aria-label="关闭">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <textarea id="blessingInput" class="blessing-input" rows="3" maxlength="48" placeholder="写下想对夜空说的话…"></textarea>
+      <div class="blessing-presets" id="blessingPresets">
+        <button type="button" class="preset-chip" data-text="圣诞快乐">圣诞快乐</button>
+        <button type="button" class="preset-chip" data-text="圣诞快乐&#10;平安喜乐">圣诞快乐 / 平安喜乐</button>
+        <button type="button" class="preset-chip" data-text="Merry Christmas">Merry Christmas</button>
+        <button type="button" class="preset-chip" data-text="愿星河长明&#10;岁岁常欢愉">愿星河长明 / 岁岁常欢愉</button>
+      </div>
+      <div class="blessing-foot">
+        <span class="blessing-kbd">回车换行</span>
+        <button type="button" class="blessing-send-btn" id="blessingSendBtn">
+          <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="8.5" y2="8.5"/><line x1="15.5" y1="15.5" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="15.5" y2="8.5"/><line x1="8.5" y1="15.5" x2="5.6" y2="18.4"/></svg>
+          <span>绽放</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 极简经典拍立得双面浮层（360° 旋飞出入 + 背面手记） -->
+  <div class="modal-mask photo-mask" id="photoModal" hidden>
+    <div class="polaroid-stage" id="polaroidStage">
+      <div class="polaroid-card" id="polaroidCard">
+        <!-- 正面：极简经典白边拍立得 -->
+        <div class="polaroid-face polaroid-front">
+          <div class="frame-window" id="polaroidWindow">
+            <img class="window-blur-bg" id="polaroidBgImg" alt="" aria-hidden="true" />
+            <img class="window-photo" id="polaroidImg" alt="回忆照片" />
+          </div>
+        </div>
+        <!-- 背面：简约拍立得纸背手记 -->
+        <div class="polaroid-face polaroid-back">
+          <div class="back-paper">
+            <div class="note-content">
+              <textarea id="photoNoteInput" placeholder="点这里写下这张照片背后的一句悄悄话，写完自动保存…"></textarea>
+              <div class="back-foot">
+                <span id="noteSavedTip">写完自动保存</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="polaroid-meta">
+        <span id="polaroidTitle">✦ 回忆 #1</span>
+        <span class="polaroid-hint">轻点照片翻面写手记</span>
+      </div>
+
+      <div class="polaroid-nav">
+        <button class="nav-btn" id="prevPhotoBtn">← 上一张</button>
+        <button class="nav-btn" id="flipPhotoBtn">↻ 翻面写手记</button>
+        <button class="nav-btn" id="fitPhotoBtn" title="切换满框铺满或完整原图">⤢ 完整图</button>
+        <button class="nav-btn" id="nextPhotoBtn">下一张 →</button>
+        <button class="nav-btn close-btn" id="closePhotoBtn">✕ 挂回树梢</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="./js/interact.js?v=44"></script>
+</body>
+</html>
