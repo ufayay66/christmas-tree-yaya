@@ -1,4 +1,4 @@
-// 星钻圣诞树 · 树后夜空星光驯鹿雪橇 & 高定透光水晶密镶碎钻礼盒 / 棱镜星钻掉落特效
+// 星钻圣诞树 · 树后夜空星光驯鹿雪橇 & 缤纷星尘粒子3D礼盒掉落特效
 import * as THREE from 'three';
 import { TREE_BASE_Y } from './config.js?v=22';
 
@@ -395,252 +395,402 @@ function createSantaSleighTexture() {
   return tex;
 }
 
-// 精绘极细十字针芒星辉贴图（用于水晶礼盒内芯星核与蝴蝶结钻芒）
-function createDiamondGlintTexture() {
-  const s = 128;
-  const c = document.createElement('canvas');
-  c.width = s; c.height = s;
-  const ctx = c.getContext('2d');
-  const cx = s / 2, cy = s / 2;
-
-  const rad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 46);
-  rad.addColorStop(0, 'rgba(255,255,255,0.95)');
-  rad.addColorStop(0.16, 'rgba(232,246,255,0.48)');
-  rad.addColorStop(0.48, 'rgba(190,226,255,0.12)');
-  rad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = rad;
-  ctx.fillRect(0, 0, s, s);
-
-  const drawRay = (rx, ry) => {
-    const g = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0.92)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx || 1.35, ry || 1.35, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  drawRay(56, 0);
-  drawRay(0, 56);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// 1. 高定菲涅尔透光水晶玻璃着色器（中心剔透见星空，棱角折光泛辉，彻底告别塑料实心块）
-const CRYSTAL_VERT = `
-  varying vec3 vNormalV;
-  varying vec3 vViewDir;
-  void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vNormalV = normalize(normalMatrix * normal);
-    vViewDir = normalize(-mv.xyz);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const CRYSTAL_FRAG = `
-  uniform vec3 uBaseColor;
-  uniform vec3 uRimColor;
-  uniform float uOpacity;
-  varying vec3 vNormalV;
-  varying vec3 vViewDir;
-  void main() {
-    vec3 N = normalize(vNormalV);
-    vec3 V = normalize(vViewDir);
-    float ndotv = abs(dot(N, V));
-    float fresnel = pow(1.0 - ndotv, 2.4);
-    vec3 L1 = normalize(vec3(0.45, 0.78, 0.52));
-    vec3 L2 = normalize(vec3(-0.62, 0.25, 0.42));
-    float spec1 = pow(max(0.0, dot(reflect(-L1, N), V)), 36.0);
-    float spec2 = pow(max(0.0, dot(reflect(-L2, N), V)), 24.0) * 0.45;
-    float spec = spec1 + spec2;
-    vec3 col = mix(uBaseColor, uRimColor, clamp(fresnel * 0.92 + 0.12, 0.0, 1.0)) * 0.72;
-    col += vec3(0.95, 0.98, 1.0) * spec * 0.52;
-    float alpha = clamp(0.05 + fresnel * 0.28 + spec * 0.34, 0.0, 0.48) * uOpacity;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// 2. 轻奢金丝/铂银薄纱缎带着色器（克制丝光半透，不触发过曝糊白）
-const RIBBON_FRAG = `
-  uniform vec3 uRibbonColor;
-  uniform vec3 uHiColor;
-  uniform float uOpacity;
-  varying vec3 vNormalV;
-  varying vec3 vViewDir;
-  void main() {
-    vec3 N = normalize(vNormalV);
-    vec3 V = normalize(vViewDir);
-    float ndotv = abs(dot(N, V));
-    float sheen = pow(1.0 - ndotv, 1.5);
-    vec3 L = normalize(vec3(0.48, 0.82, 0.48));
-    float spec = pow(max(0.0, dot(reflect(-L, N), V)), 26.0);
-    vec3 col = mix(uRibbonColor, uHiColor, clamp(sheen * 0.65 + spec * 0.55, 0.0, 1.0)) * (0.74 + spec * 0.28);
-    float alpha = clamp(0.28 + sheen * 0.38 + spec * 0.24, 0.0, 0.72) * uOpacity;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// 3. 礼盒棱边与蝴蝶结密镶细碎微钻着色器（与星钻圣诞树同源的针芒碎钻火彩）
-const PAVE_VERT = `
+// 超高密度丝绒星砂 3D 礼盒着色器（精准还原参考图：极密丝绒宝石微砂盒面 + 饱满连贯流金12棱边 + 简约单圈竖丝带 + 极简双翼镂空蝴蝶结）
+const GIFT_PARTICLE_VERT = `
+  attribute float aPart;
   attribute float aSize;
   attribute float aPhase;
+  attribute float aShade;
+  attribute float aSoft;
+  attribute vec3 aDrift;
+
   uniform float uTime;
   uniform float uPixelRatio;
   uniform float uOpacity;
+  uniform float uReveal;
+  uniform float uDissolve;
+
+  varying float vPart;
+  varying float vShade;
+  varying float vSoft;
   varying float vGlint;
   varying float vAlpha;
+
   void main() {
-    float tw = 0.45 + 0.55 * sin(uTime * 3.6 + aPhase);
-    float flash = pow(max(0.0, sin(uTime * 4.8 + aPhase * 2.3)), 10.0);
-    vGlint = clamp(tw * 0.55 + flash * 1.0, 0.2, 1.35);
-    vAlpha = uOpacity * clamp(0.55 + 0.45 * tw + flash * 0.35, 0.0, 1.0);
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = uOpacity > 0.01 ? clamp(aSize * (0.76 + 0.46 * vGlint) * uPixelRatio * (22.0 / max(1.0, -mv.z)), 1.2, 8.8) : 0.0;
+    vPart = aPart;
+    vShade = aShade;
+    vSoft = aSoft;
+
+    vec3 pos = position;
+
+    // 诞生瞬间由一缕旋转星砂轻盈凝聚成礼盒
+    float invRev = 1.0 - clamp(uReveal, 0.0, 1.0);
+    if (invRev > 0.001) {
+      float sw = invRev * 1.25;
+      float cs = cos(sw), sn = sin(sw);
+      pos.xz = mat2(cs, -sn, sn, cs) * (pos.xz * (0.50 + 0.50 * uReveal));
+      pos += aDrift * (invRev * 0.34);
+    }
+
+    // 极轻盈的星砂呼吸微浮（棱边与外围飞粉略带更柔和的呼吸散逸感）
+    if (aPart > 3.5) {
+      pos += aDrift * (0.042 * sin(uTime * 1.55 + aPhase * 1.3));
+    } else if (aPart > 0.5 && aPart < 2.5) {
+      pos += aDrift * (0.014 * sin(uTime * 1.9 + aPhase * 1.15));
+    } else {
+      pos += aDrift * (0.005 * sin(uTime * 2.1 + aPhase));
+    }
+
+    // 临近银河星海时优雅散逸为星砂
+    if (uDissolve > 0.001) {
+      float d2 = uDissolve * uDissolve;
+      pos += aDrift * (d2 * 0.68);
+      pos.y += d2 * 0.12;
+    }
+
+    // 细密星粉高频微闪（偶发针尖钻芒）
+    float tw = 0.52 + 0.48 * sin(uTime * (2.2 + aShade * 2.5) + aPhase);
+    float spark = pow(max(0.0, sin(uTime * (3.0 + aShade * 1.5) + aPhase * 2.1)), 16.0);
+    vGlint = clamp(tw * 0.54 + spark * 1.15, 0.18, 1.42);
+
+    // 0: 宝石星粉面  1: 12棱边与简约丝带边  2: 极简双翼蝴蝶结  3: 单圈丝带半透轻纱  4: 外围星尘微雾
+    float partBaseAlpha =
+      aPart < 0.5 ? (aSoft > 0.5 ? 0.15 : 0.54) :
+      aPart < 1.5 ? (aSoft > 0.5 ? 0.15 : 0.68) :
+      aPart < 2.5 ? (aSoft > 0.5 ? 0.16 : 0.72) :
+      aPart < 3.5 ? 0.36 : 0.44;
+    vAlpha = uOpacity * clamp(partBaseAlpha * (0.64 + 0.38 * tw) + spark * (aSoft > 0.5 ? 0.05 : 0.28), 0.0, 0.96);
+
+    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+    float maxPx = aSoft > 0.5 ? 3.8 : ((aPart > 0.5 && aPart < 2.5) ? (2.35 + spark * 0.55) : (2.05 + spark * 0.45));
+    float minPx = aSoft > 0.5 ? 1.5 : 1.0;
+    float baseSz = aSize * (0.88 + 0.22 * tw + spark * (aSoft > 0.5 ? 0.08 : 0.28)) * uPixelRatio;
+    gl_PointSize = vAlpha > 0.008 ? clamp(baseSz * (23.0 / max(1.0, -mv.z)), minPx, maxPx) : 0.0;
     gl_Position = projectionMatrix * mv;
   }
 `;
 
-const PAVE_FRAG = `
-  uniform vec3 uTint;
+const GIFT_PARTICLE_FRAG = `
+  uniform vec3 uBodyColor;
+  uniform vec3 uBodyDeep;
+  uniform vec3 uEdgeColor;
+  uniform vec3 uBowColor;
+
+  varying float vPart;
+  varying float vShade;
+  varying float vSoft;
   varying float vGlint;
   varying float vAlpha;
+
   void main() {
-    if (vAlpha < 0.01) discard;
+    if (vAlpha < 0.008) discard;
     vec2 uv = gl_PointCoord - 0.5;
     float d = length(uv);
     if (d > 0.5) discard;
-    float core = exp(-d * d * 42.0);
-    float cH = exp(-abs(uv.y) * 44.0) * exp(-abs(uv.x) * 7.2);
-    float cV = exp(-abs(uv.x) * 44.0) * exp(-abs(uv.y) * 7.2);
-    float shape = clamp(core + (cH + cV) * 0.72 * vGlint, 0.0, 1.0);
-    vec3 col = mix(uTint, vec3(1.0), clamp(core * 0.4 + vGlint * 0.26, 0.0, 0.72)) * (1.16 + 0.28 * vGlint);
+
+    // 72% 极锐利针尖星砂核 + 28% 低透明丝绒星雾底：饱满绵密且带微散通透感
+    float sharpShape = clamp(exp(-d * d * 42.0) * 0.88 + exp(-d * d * 14.0) * 0.32, 0.0, 1.0);
+    float softShape = exp(-d * d * 9.0);
+    float shape = mix(sharpShape, softShape, vSoft);
+
+    vec3 col;
+    if (vPart < 0.5) {
+      // 低饱和莫兰迪雾感星粉盒面：雅致静谧，与星钻树自然相融
+      vec3 bodyCol = mix(uBodyDeep, uBodyColor, 0.26 + 0.74 * vShade);
+      float glintWhite = (1.0 - vSoft) * clamp(smoothstep(1.02, 1.42, vGlint) * 0.28, 0.0, 0.30);
+      col = mix(bodyCol, vec3(0.94, 0.98, 0.98), glintWhite);
+      col *= (vSoft > 0.5 ? 0.86 : (1.22 + 0.28 * vGlint));
+    } else if (vPart < 1.5) {
+      // 略带星砂散开的柔金棱边：温润不死板、不刺眼
+      vec3 edgeCol = mix(uEdgeColor, uBowColor, 0.26 + 0.52 * vShade);
+      float glintWhite = (1.0 - vSoft) * clamp(exp(-d * d * 42.0) * 0.18 + smoothstep(0.98, 1.42, vGlint) * 0.24, 0.0, 0.40);
+      col = mix(edgeCol, vec3(0.99, 0.97, 0.92), glintWhite);
+      col *= (vSoft > 0.5 ? 0.88 : (1.30 + 0.28 * vGlint));
+    } else if (vPart < 2.5) {
+      // 顶部极简双翼镂空蝴蝶结：轻盈淡香槟星砂
+      vec3 bowCol = mix(uEdgeColor, uBowColor, 0.34 + 0.50 * vShade);
+      float glintWhite = (1.0 - vSoft) * clamp(exp(-d * d * 42.0) * 0.16 + smoothstep(0.98, 1.42, vGlint) * 0.24, 0.0, 0.38);
+      col = mix(bowCol, vec3(0.99, 0.98, 0.93), glintWhite);
+      col *= (vSoft > 0.5 ? 0.88 : (1.28 + 0.26 * vGlint));
+    } else if (vPart < 3.5) {
+      // 简约单圈竖丝带内部半透星金轻纱
+      vec3 ribCol = mix(mix(uBodyColor, uEdgeColor, 0.52), uBowColor, vShade * 0.40);
+      col = ribCol * (1.12 + 0.22 * vGlint);
+    } else {
+      // 边缘与蝴蝶结外缘微微散逸的细密星砂飞粉
+      vec3 haloCol = mix(uEdgeColor, uBowColor, vShade * 0.60);
+      col = haloCol * (1.08 + 0.22 * vGlint);
+    }
+
     gl_FragColor = vec4(col, shape * vAlpha);
   }
 `;
 
-// 构建沿礼盒 12 条棱线、盒盖边缘与蝴蝶结密镶分布的 120 颗微钻坐标
-function buildBoxPaveGeometry() {
+// 构建约 11,500 颗超密丝绒微米星砂的单 Draw-Call 极简高定 3D 礼盒几何体（严格对应参考图极简结构）
+function buildParticleGiftGeometry(hx, hy, hz) {
   const pts = [];
-  const addEdge = (x0, y0, z0, x1, y1, z1, steps, szBase) => {
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      pts.push({
-        x: x0 + (x1 - x0) * t,
-        y: y0 + (y1 - y0) * t,
-        z: z0 + (z1 - z0) * t,
-        sz: szBase + Math.random() * 1.35,
-      });
-    }
-  };
-  const hx = 0.47, hy0 = -0.45, hy1 = 0.35, hz = 0.47;
-  // 盒身与盒盖四条主水平框 + 四条竖棱
-  addEdge(-hx, hy1, -hz, hx, hy1, -hz, 5, 1.9);
-  addEdge(-hx, hy1, hz, hx, hy1, hz, 5, 1.9);
-  addEdge(-hx, hy1, -hz, -hx, hy1, hz, 5, 1.9);
-  addEdge(hx, hy1, -hz, hx, hy1, hz, 5, 1.9);
-
-  addEdge(-hx, hy0, -hz, hx, hy0, -hz, 4, 1.5);
-  addEdge(-hx, hy0, hz, hx, hy0, hz, 4, 1.5);
-  addEdge(-hx, hy0, -hz, -hx, hy0, hz, 4, 1.5);
-  addEdge(hx, hy0, -hz, hx, hy0, hz, 4, 1.5);
-
-  addEdge(-hx, hy0, -hz, -hx, hy1, -hz, 4, 1.7);
-  addEdge(hx, hy0, -hz, hx, hy1, -hz, 4, 1.7);
-  addEdge(-hx, hy0, hz, -hx, hy1, hz, 4, 1.7);
-  addEdge(hx, hy0, hz, hx, hy1, hz, 4, 1.7);
-
-  // 顶部十字丝带与蝴蝶结镶钻点缀
-  addEdge(-hx, hy1 + 0.09, 0, hx, hy1 + 0.09, 0, 6, 2.3);
-  addEdge(0, hy1 + 0.09, -hz, 0, hy1 + 0.09, hz, 6, 2.3);
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    const r = 0.24 * Math.abs(Math.cos(a * 2.0)) + 0.06;
+  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 0.66;
+  const pushPt = (x, y, z, part, sz, shade, soft = 0.0) => {
+    const len = Math.hypot(x, y, z) || 1;
     pts.push({
-      x: Math.cos(a) * r,
-      y: hy1 + 0.16 + Math.sin(a * 2.0) * 0.06,
-      z: Math.sin(a) * r * 0.72,
-      sz: 2.2 + Math.random() * 1.6,
+      x, y, z,
+      part,
+      sz,
+      phase: Math.random() * Math.PI * 2,
+      shade: shade ?? Math.random(),
+      soft,
+      dx: (x / len) * 0.65 + (Math.random() - 0.5) * 0.72,
+      dy: (y / len) * 0.65 + (Math.random() - 0.5) * 0.72,
+      dz: (z / len) * 0.65 + (Math.random() - 0.5) * 0.72,
     });
+  };
+
+  // 1. 六个超高密度丝绒宝石星粉面（约 7,500 颗微粒：72% 极锐利针尖星砂 + 28% 低透柔雾微粒，绵密饱满无空洞）
+  const faceCounts = [
+    { axis: 'z', s: 1, n: 1420 },  // 前
+    { axis: 'z', s: -1, n: 1420 }, // 后
+    { axis: 'x', s: 1, n: 1420 },  // 右（纯洁无丝带干扰，与参考图一致）
+    { axis: 'x', s: -1, n: 1420 }, // 左（纯洁无丝带干扰，与参考图一致）
+    { axis: 'y', s: 1, n: 940 },   // 顶
+    { axis: 'y', s: -1, n: 900 },  // 底
+  ];
+  for (const f of faceCounts) {
+    for (let i = 0; i < f.n; i++) {
+      const u = (Math.random() * 2 - 1) * 0.988;
+      const v = (Math.random() * 2 - 1) * 0.988;
+      const thick = gauss() * 0.012;
+      let x, y, z;
+      if (f.axis === 'z') {
+        x = u * hx; y = v * hy; z = f.s * hz + thick;
+      } else if (f.axis === 'x') {
+        x = f.s * hx + thick; y = v * hy; z = u * hz;
+      } else {
+        x = u * hx; y = f.s * hy + thick; z = v * hz;
+      }
+      const edgeProx = Math.max(Math.abs(u), Math.abs(v));
+      const shade = Math.min(1, Math.max(0, 0.14 + edgeProx * 0.24 + Math.random() * 0.68));
+      const isSoft = (i % 4 === 0) ? 1.0 : 0.0;
+      const sz = isSoft > 0.5 ? (1.95 + Math.random() * 0.95) : (0.78 + Math.random() * 0.62);
+      pushPt(x, y, z, 0.0, sz, shade, isSoft);
+    }
   }
 
-  const pos = new Float32Array(pts.length * 3);
-  const sizes = new Float32Array(pts.length);
-  const phases = new Float32Array(pts.length);
-  pts.forEach((p, i) => {
-    pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
-    sizes[i] = p.sz; phases[i] = Math.random() * Math.PI * 2;
-  });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-  geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
-  return geo;
-}
-
-// 构建切面星钻晶体棱边密镶微钻坐标
-function buildCrystalPaveGeometry() {
-  const pts = [];
-  const top = [0, 0.66, 0], bot = [0, -0.66, 0];
-  const ring = [[0.40, 0, 0], [0, 0, 0.40], [-0.40, 0, 0], [0, 0, -0.40]];
-  const sample = (a, b, n, sz) => {
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      pts.push({ x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, z: a[2] + (b[2] - a[2]) * t, sz: sz + Math.random() * 1.3 });
+  // 2. 12 条自然微散的星砂流金棱边（不再是呆板死硬一条实线：柔松主带 + 大量向外轻柔羽化散开的金砂微粒）
+  const addEdge = (x0, y0, z0, x1, y1, z1, coreCount, softCount, mistCount) => {
+    for (let i = 0; i < coreCount; i++) {
+      const t = (i + Math.random()) / coreCount;
+      // 略微松散有机的径向分布（内聚外散），呈现流动金粉凝聚而非机械画线
+      const sp = 0.022 + Math.pow(Math.random(), 2.2) * 0.022;
+      pushPt(
+        x0 + (x1 - x0) * t + gauss() * sp,
+        y0 + (y1 - y0) * t + gauss() * sp,
+        z0 + (z1 - z0) * t + gauss() * sp,
+        1.0,
+        0.78 + Math.random() * 0.62,
+        0.24 + Math.random() * 0.76,
+        0.0
+      );
+    }
+    for (let i = 0; i < softCount; i++) {
+      const t = (i + Math.random()) / softCount;
+      const sp = 0.026;
+      pushPt(
+        x0 + (x1 - x0) * t + gauss() * sp,
+        y0 + (y1 - y0) * t + gauss() * sp,
+        z0 + (z1 - z0) * t + gauss() * sp,
+        1.0,
+        2.05 + Math.random() * 0.7,
+        0.45 + Math.random() * 0.55,
+        1.0
+      );
+    }
+    for (let i = 0; i < mistCount; i++) {
+      const t = Math.random();
+      const sp = 0.058;
+      pushPt(
+        x0 + (x1 - x0) * t + gauss() * sp,
+        y0 + (y1 - y0) * t + gauss() * sp,
+        z0 + (z1 - z0) * t + gauss() * sp,
+        4.0,
+        0.56 + Math.random() * 0.48,
+        Math.random(),
+        0.0
+      );
     }
   };
-  for (let i = 0; i < 4; i++) {
-    const next = ring[(i + 1) % 4];
-    sample(top, ring[i], 4, 2.0);
-    sample(bot, ring[i], 4, 1.8);
-    sample(ring[i], next, 3, 2.1);
+  // 顶框 4 条
+  addEdge(-hx, hy, -hz, hx, hy, -hz, 88, 12, 78);
+  addEdge(-hx, hy, hz, hx, hy, hz, 88, 12, 78);
+  addEdge(-hx, hy, -hz, -hx, hy, hz, 88, 12, 78);
+  addEdge(hx, hy, -hz, hx, hy, hz, 88, 12, 78);
+  // 底框 4 条
+  addEdge(-hx, -hy, -hz, hx, -hy, -hz, 80, 10, 68);
+  addEdge(-hx, -hy, hz, hx, -hy, hz, 80, 10, 68);
+  addEdge(-hx, -hy, -hz, -hx, -hy, hz, 80, 10, 68);
+  addEdge(hx, -hy, -hz, hx, -hy, hz, 80, 10, 68);
+  // 竖棱 4 条
+  addEdge(-hx, -hy, -hz, -hx, hy, -hz, 84, 11, 74);
+  addEdge(hx, -hy, -hz, hx, hy, -hz, 84, 11, 74);
+  addEdge(-hx, -hy, hz, -hx, hy, hz, 84, 11, 74);
+  addEdge(hx, -hy, hz, hx, hy, hz, 84, 11, 74);
+
+  // 3. 极简单圈竖向丝带（仅正面→顶面→背面→底面缠绕一圈，边缘也柔和微散）
+  const ribHalf = hx * 0.15;
+  const off = 0.008;
+  for (const sz of [1, -1]) {
+    for (const edgeSign of [-1, 1]) {
+      for (let i = 0; i < 62; i++) {
+        const t = (i + Math.random()) / 62;
+        const y = (t * 2 - 1) * hy;
+        pushPt(edgeSign * ribHalf + gauss() * 0.016, y, sz * (hz + off) + gauss() * 0.012, 1.0, 0.70 + Math.random() * 0.48, 0.25 + Math.random() * 0.65, 0.0);
+      }
+    }
+    for (let i = 0; i < 120; i++) {
+      const y = (Math.random() * 2 - 1) * hy;
+      const x = (Math.random() * 2 - 1) * ribHalf;
+      pushPt(x + gauss() * 0.008, y, sz * (hz + off) + gauss() * 0.012, 3.0, 0.70 + Math.random() * 0.46, Math.random(), 0.0);
+    }
   }
-  const pos = new Float32Array(pts.length * 3);
-  const sizes = new Float32Array(pts.length);
-  const phases = new Float32Array(pts.length);
-  pts.forEach((p, i) => {
-    pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
-    sizes[i] = p.sz; phases[i] = Math.random() * Math.PI * 2;
-  });
+  for (const sy of [1, -1]) {
+    const yPos = sy * (hy + off);
+    const borderN = sy > 0 ? 54 : 40;
+    const fillN = sy > 0 ? 94 : 66;
+    for (const edgeSign of [-1, 1]) {
+      for (let i = 0; i < borderN; i++) {
+        const t = ((i + Math.random()) / borderN) * 2 - 1;
+        pushPt(edgeSign * ribHalf + gauss() * 0.016, yPos + gauss() * 0.010, t * hz, 1.0, 0.70 + Math.random() * 0.46, 0.3 + Math.random() * 0.65, 0.0);
+      }
+    }
+    for (let i = 0; i < fillN; i++) {
+      pushPt((Math.random() * 2 - 1) * ribHalf + gauss() * 0.008, yPos + gauss() * 0.010, (Math.random() * 2 - 1) * hz, 3.0, 0.68 + Math.random() * 0.44, Math.random(), 0.0);
+    }
+  }
+
+  // 4. 极简经典「双翼镂空流金蝴蝶结」（柔和微散星尘弧翼，轻盈通透）
+  const addSimpleBowEar = (dirSign, count) => {
+    const loopLen = hx * 0.66;
+    const loopH = hy * 0.44;
+    const bandHalfW = 0.056;
+
+    for (let i = 0; i < count; i++) {
+      const t = Math.random() * Math.PI * 2;
+      const halfSin = Math.sin(t * 0.5);
+      const upperBias = Math.sin(t) > 0 ? 1.0 : 0.78;
+      const rX = dirSign * (Math.pow(halfSin, 0.76) * loopLen);
+      const liftArch = Math.pow(halfSin, 0.82) * loopH * 0.58;
+      const upperWave = Math.sin(t) * loopH * 0.44;
+      const rY = hy + 0.015 + liftArch + upperWave;
+
+      const isSoft = (i % 9 === 0) ? 1.0 : 0.0;
+      const vNorm = (Math.random() < 0.56 ? (Math.random() < 0.5 ? -1 : 1) * (0.70 + Math.random() * 0.30) : (Math.random() * 2 - 1) * 0.82);
+      const lx = rX + gauss() * 0.022;
+      const ly = rY + gauss() * 0.022;
+      const lz = vNorm * bandHalfW * (0.35 + 0.65 * halfSin) + gauss() * 0.018;
+
+      const sz = isSoft > 0.5 ? (1.85 + Math.random() * 0.6) : (0.74 + Math.random() * 0.58);
+      pushPt(lx, ly, lz, 2.0, sz, Math.min(1, 0.35 * upperBias + Math.random() * 0.65), isSoft);
+
+      if (i % 4 === 0) {
+        pushPt(lx + gauss() * 0.062, ly + gauss() * 0.062, lz + gauss() * 0.044, 4.0, 0.54 + Math.random() * 0.44, Math.random(), 0.0);
+      }
+    }
+  };
+  addSimpleBowEar(1, 480);
+  addSimpleBowEar(-1, 480);
+  // 中心精致丝带结
+  for (let i = 0; i < 64; i++) {
+    const isSoft = (i % 6 === 0) ? 1.0 : 0.0;
+    pushPt(
+      gauss() * 0.042,
+      hy + 0.038 + gauss() * 0.028,
+      gauss() * 0.038,
+      2.0,
+      isSoft > 0.5 ? 2.0 : (0.82 + Math.random() * 0.54),
+      0.58 + Math.random() * 0.42,
+      isSoft
+    );
+  }
+
+  // 5. 礼盒四周极细飘散星砂微尘（营造参考图同款梦幻金雾星晕）
+  for (let i = 0; i < 160; i++) {
+    const face = Math.floor(Math.random() * 6);
+    const pad = 0.03 + Math.random() * 0.16;
+    let x = (Math.random() * 2 - 1) * (hx + pad);
+    let y = (Math.random() * 2 - 1) * (hy + pad);
+    let z = (Math.random() * 2 - 1) * (hz + pad);
+    if (face === 0) x = (Math.random() < 0.5 ? -1 : 1) * (hx + pad);
+    else if (face === 1) y = (Math.random() < 0.5 ? -1 : 1) * (hy + pad) + (Math.random() < 0.5 ? 0.14 : 0);
+    else if (face === 2) z = (Math.random() < 0.5 ? -1 : 1) * (hz + pad);
+    pushPt(x, y, z, 4.0, 0.55 + Math.random() * 0.46, Math.random(), 0.0);
+  }
+
+  const n = pts.length;
+  const pos = new Float32Array(n * 3);
+  const drift = new Float32Array(n * 3);
+  const parts = new Float32Array(n);
+  const sizes = new Float32Array(n);
+  const phases = new Float32Array(n);
+  const shades = new Float32Array(n);
+  const softs = new Float32Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    pos[i * 3] = p.x;
+    pos[i * 3 + 1] = p.y;
+    pos[i * 3 + 2] = p.z;
+    drift[i * 3] = p.dx;
+    drift[i * 3 + 1] = p.dy;
+    drift[i * 3 + 2] = p.dz;
+    parts[i] = p.part;
+    sizes[i] = p.sz;
+    phases[i] = p.phase;
+    shades[i] = p.shade;
+    softs[i] = p.soft;
+  }
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aDrift', new THREE.BufferAttribute(drift, 3));
+  geo.setAttribute('aPart', new THREE.BufferAttribute(parts, 1));
   geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
   geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  geo.setAttribute('aShade', new THREE.BufferAttribute(shades, 1));
+  geo.setAttribute('aSoft', new THREE.BufferAttribute(softs, 1));
   return geo;
 }
 
-// 四大主题高定透光水晶 × 金丝铂银薄纱色盘（完全融入星钻夜空的高级珠宝色系）
-const CRYSTAL_PALETTES = {
+// 低饱和莫兰迪雾感高定三色系（克制雅致，完美融入星钻树与极光冬夜，绝不刺眼高饱和）
+const THEME_GIFT_PALETTES = {
+  // 默认冰钻星海：雾感松翠 + 冰川灰蓝 + 淡雅香槟
   silver: [
-    { base: '#0d2244', rim: '#b8e4ff', ribbon: '#eef7ff', hi: '#ffffff', edge: '#bfe6ff', gem: '#e8f6ff' }, // 冰钻蓝晶 × 铂金银丝
-    { base: '#1a2033', rim: '#f5dc9c', ribbon: '#f3d896', hi: '#fff8e0', edge: '#ffe8b5', gem: '#fff3d4' }, // 熏夜水晶 × 香槟金丝
-    { base: '#1f1733', rim: '#d6ccff', ribbon: '#f0ecff', hi: '#ffffff', edge: '#d8d2ff', gem: '#f2efff' }, // 星紫水晶 × 月光白金
+    { body: '#4fa386', deep: '#1e4c3d', edge: '#e6d7aa', bow: '#f5edd4' }, // 雾感松翠 × 浅香槟金
+    { body: '#7aa9c2', deep: '#2d4b5e', edge: '#dee5ee', bow: '#f2f6fa' }, // 冰川雾蓝 × 银月浅金
+    { body: '#c4b28a', deep: '#5e5034', edge: '#e8dec0', bow: '#f7f1df' }, // 淡古香槟 × 暖象牙白
   ],
+  // 香槟流金：淡香槟 + 雾松绿 + 灰调酒红
   champagne: [
-    { base: '#241a0d', rim: '#ffe399', ribbon: '#f7db92', hi: '#fff9e6', edge: '#ffe8ad', gem: '#fff6db' }, // 琥珀香槟晶 × 鎏金丝带
-    { base: '#2c161c', rim: '#f5c6a8', ribbon: '#f4d398', hi: '#fff3dc', edge: '#ffdfad', gem: '#fff0d4' }, // 玫瑰金晶 × 暖香槟丝
-    { base: '#1b1814', rim: '#f2ead6', ribbon: '#fff4da', hi: '#ffffff', edge: '#f5e8cc', gem: '#ffffff' }, // 烟熏水晶 × 珍珠白金
+    { body: '#c9b385', deep: '#63512e', edge: '#ebe0be', bow: '#f7f1de' }, // 柔雾香槟 × 淡金丝带
+    { body: '#4c9e80', deep: '#1c4a3a', edge: '#e6d7aa', bow: '#f5edd4' }, // 雾感松翠 × 浅香槟
+    { body: '#a35668', deep: '#4d202c', edge: '#e6d3ab', bow: '#f5ead2' }, // 烟熏酒红 × 浅金
   ],
+  // 玫瑰星粉：干枯玫瑰 + 淡香槟 + 雾月灰蓝
   rose: [
-    { base: '#2e1022', rim: '#ffadd4', ribbon: '#ffd4e9', hi: '#ffffff', edge: '#ffc2df', gem: '#ffebf5' }, // 樱粉水晶 × 玫瑰金丝
-    { base: '#261420', rim: '#f7d9a6', ribbon: '#f7d79c', hi: '#fff5e0', edge: '#ffe4ba', gem: '#fff3dc' }, // 暮玫水晶 × 香槟金丝
-    { base: '#24142b', rim: '#e6c8ff', ribbon: '#ffe8f4', hi: '#ffffff', edge: '#f5d4ff', gem: '#ffffff' }, // 紫粉水晶 × 冰钻白金
+    { body: '#bf88a1', deep: '#5e364a', edge: '#e8d8c5', bow: '#f7eee4' }, // 干枯玫瑰 × 柔玫瑰金
+    { body: '#c7b48f', deep: '#615236', edge: '#ece2c5', bow: '#f7f2e4' }, // 淡香槟 × 珍珠白
+    { body: '#89a3bd', deep: '#35485c', edge: '#e2e8f0', bow: '#f4f6fa' }, // 雾月灰蓝 × 铂银
   ],
+  // 翡翠极光：雾感松翠 + 雾青碧 + 淡香槟
   emerald: [
-    { base: '#08291e', rim: '#8ff7cd', ribbon: '#c8ffe8', hi: '#ffffff', edge: '#a3fad6', gem: '#e6fff5' }, // 祖母绿晶 × 冰翠铂金
-    { base: '#0c241c', rim: '#f3d894', ribbon: '#f5db9b', hi: '#fff8e2', edge: '#ffe6ad', gem: '#fff5db' }, // 墨翠水晶 × 鎏金丝带
-    { base: '#0d222b', rim: '#a8f0e8', ribbon: '#e6fffb', hi: '#ffffff', edge: '#bbf7ef', gem: '#ffffff' }, // 碧海水晶 × 冰钻银丝
+    { body: '#4ca183', deep: '#1c4a3b', edge: '#e6d7aa', bow: '#f5edd4' }, // 雾感松翠 × 浅香槟
+    { body: '#5aa6ab', deep: '#214d54', edge: '#dfece8', bow: '#f2f5e6' }, // 极光雾青 × 浅银金
+    { body: '#c4b28a', deep: '#5e5034', edge: '#e8dec0', bow: '#f7f1df' }, // 淡香槟 × 象牙白
   ],
 };
 
 export function createSantaSystem(scene, emitBurstFn) {
   const santaGroup = new THREE.Group();
   scene.add(santaGroup);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
   const sleighTex = createSantaSleighTexture();
   const sleighMat = new THREE.SpriteMaterial({
@@ -652,218 +802,41 @@ export function createSantaSystem(scene, emitBurstFn) {
   sleighSprite.visible = false;
   santaGroup.add(sleighSprite);
 
-  const glintTex = createDiamondGlintTexture();
+  // 预构建经典端正比例的超高密度（约 11,500 颗星砂）单共享几何体，运行时零几何分配
+  const giftGeo = buildParticleGiftGeometry(0.50, 0.48, 0.50);
 
-  // 共享高精度水晶盒、薄纱丝带、纤细描边与密镶微钻几何体
-  const bodyGeo = new THREE.BoxGeometry(0.90, 0.76, 0.90);
-  const lidGeo = new THREE.BoxGeometry(0.96, 0.17, 0.96);
-  const bodyEdgesGeo = new THREE.EdgesGeometry(bodyGeo);
-  const lidEdgesGeo = new THREE.EdgesGeometry(lidGeo);
-  const ribXGeo = new THREE.BoxGeometry(0.985, 0.85, 0.088);
-  const ribZGeo = new THREE.BoxGeometry(0.088, 0.85, 0.985);
-  const bowLoopGeo = new THREE.TorusGeometry(0.15, 0.022, 10, 28);
-  const boxPaveGeo = buildBoxPaveGeometry();
+  let activePalette = THEME_GIFT_PALETTES.silver;
+  let lastColorIdx = -1;
 
-  const crystalGeo = new THREE.OctahedronGeometry(0.52, 0);
-  const crystalEdgesGeo = new THREE.EdgesGeometry(crystalGeo);
-  const crystalPaveGeo = buildCrystalPaveGeometry();
-
-  let currentPalette = CRYSTAL_PALETTES.silver;
-
-  // 创建「高定透光水晶 × 薄纱金丝 × 密镶碎钻」3D 礼盒
-  function createCrystalGiftMesh(pal) {
-    const g = new THREE.Group();
-    const shaderUniforms = [];
-    const lineMats = [];
-
-    const glassMat = new THREE.ShaderMaterial({
-      vertexShader: CRYSTAL_VERT,
-      fragmentShader: CRYSTAL_FRAG,
-      uniforms: {
-        uBaseColor: { value: new THREE.Color(pal.base) },
-        uRimColor: { value: new THREE.Color(pal.rim) },
-        uOpacity: { value: 1.0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.NormalBlending,
-    });
-    const ribbonMat = new THREE.ShaderMaterial({
-      vertexShader: CRYSTAL_VERT,
-      fragmentShader: RIBBON_FRAG,
-      uniforms: {
-        uRibbonColor: { value: new THREE.Color(pal.ribbon) },
-        uHiColor: { value: new THREE.Color(pal.hi) },
-        uOpacity: { value: 1.0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.NormalBlending,
-    });
-    const paveMat = new THREE.ShaderMaterial({
-      vertexShader: PAVE_VERT,
-      fragmentShader: PAVE_FRAG,
-      uniforms: {
-        uTint: { value: new THREE.Color(pal.gem) },
-        uTime: { value: 0 },
-        uPixelRatio: { value: dpr },
-        uOpacity: { value: 1.0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-    const edgeMat = new THREE.LineBasicMaterial({
-      color: pal.edge,
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-    });
-    const coreMat = new THREE.SpriteMaterial({
-      map: glintTex,
-      color: pal.gem,
-      transparent: true,
-      opacity: 0.36,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const bowGlintMat = new THREE.SpriteMaterial({
-      map: glintTex,
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.54,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    shaderUniforms.push(glassMat.uniforms, ribbonMat.uniforms, paveMat.uniforms);
-    lineMats.push(edgeMat);
-
-    const body = new THREE.Mesh(bodyGeo, glassMat);
-    body.position.y = -0.07;
-    const bodyEdges = new THREE.LineSegments(bodyEdgesGeo, edgeMat);
-    bodyEdges.position.y = -0.07;
-
-    const lid = new THREE.Mesh(lidGeo, glassMat);
-    lid.position.y = 0.34;
-    const lidEdges = new THREE.LineSegments(lidEdgesGeo, edgeMat);
-    lidEdges.position.y = 0.34;
-
-    const ribX = new THREE.Mesh(ribXGeo, ribbonMat);
-    ribX.position.y = 0.02;
-    const ribZ = new THREE.Mesh(ribZGeo, ribbonMat);
-    ribZ.position.y = 0.02;
-
-    // 纤细轻盈薄纱蝴蝶结 + 顶部钻芒
-    const bowGroup = new THREE.Group();
-    bowGroup.position.y = 0.45;
-    const makeLoop = (px, pz, rx, ry, rz, sx, sy) => {
-      const m = new THREE.Mesh(bowLoopGeo, ribbonMat);
-      m.position.set(px, 0.055, pz);
-      m.rotation.set(rx, ry, rz);
-      m.scale.set(sx, sy, 0.65);
-      return m;
-    };
-    bowGroup.add(
-      makeLoop(-0.125, 0, 0.24, 0.28, 0.46, 1.18, 0.74),
-      makeLoop(0.125, 0, 0.24, -0.28, -0.46, 1.18, 0.74),
-      makeLoop(0, -0.10, -0.44, Math.PI / 2 + 0.18, 0.22, 0.96, 0.68),
-      makeLoop(0, 0.10, 0.44, Math.PI / 2 - 0.18, -0.22, 0.96, 0.68),
-    );
-
-    const bowGlint = new THREE.Sprite(bowGlintMat);
-    bowGlint.position.set(0, 0.06, 0);
-    bowGlint.scale.set(0.68, 0.68, 1);
-    bowGroup.add(bowGlint);
-
-    // 盒芯封存的柔和星核微光
-    const coreStar = new THREE.Sprite(coreMat);
-    coreStar.position.set(0, -0.02, 0);
-    coreStar.scale.set(0.72, 0.72, 1);
-
-    // 120 颗密镶微钻粒子
-    const pavePoints = new THREE.Points(boxPaveGeo, paveMat);
-
-    g.add(body, bodyEdges, lid, lidEdges, ribX, ribZ, bowGroup, coreStar, pavePoints);
-
-    // 高定礼盒比例（正方珠宝盒 / 扁平腕表盒 / 修长香水盒）
-    const pick = Math.random();
-    if (pick < 0.34) g.scale.set(1.08, 0.76, 1.08);
-    else if (pick < 0.66) g.scale.set(0.86, 1.12, 0.86);
-
-    return {
-      group: g,
-      shaderUniforms,
-      paveMat,
-      lineMats,
-      glintMats: [coreMat, bowGlintMat],
-      disposables: [glassMat, ribbonMat, paveMat, edgeMat, coreMat, bowGlintMat],
-    };
+  function nextGiftPalette() {
+    // 从当前主题的 3 种克制色中选取，并避免相邻两个完全同色
+    let idx = Math.floor(Math.random() * activePalette.length);
+    if (idx === lastColorIdx) idx = (idx + 1 + Math.floor(Math.random() * (activePalette.length - 1))) % activePalette.length;
+    lastColorIdx = idx;
+    return activePalette[idx];
   }
 
-  // 创建「高定透光切面星钻棱镜」挂饰
-  function createCrystalPrismMesh(pal) {
-    const g = new THREE.Group();
-    const glassMat = new THREE.ShaderMaterial({
-      vertexShader: CRYSTAL_VERT,
-      fragmentShader: CRYSTAL_FRAG,
+  function createParticleGift(pal) {
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: GIFT_PARTICLE_VERT,
+      fragmentShader: GIFT_PARTICLE_FRAG,
       uniforms: {
-        uBaseColor: { value: new THREE.Color(pal.base) },
-        uRimColor: { value: new THREE.Color(pal.hi) },
-        uOpacity: { value: 1.0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.NormalBlending,
-    });
-    const paveMat = new THREE.ShaderMaterial({
-      vertexShader: PAVE_VERT,
-      fragmentShader: PAVE_FRAG,
-      uniforms: {
-        uTint: { value: new THREE.Color(pal.gem) },
         uTime: { value: 0 },
         uPixelRatio: { value: dpr },
         uOpacity: { value: 1.0 },
+        uReveal: { value: 0.0 },
+        uDissolve: { value: 0.0 },
+        uBodyColor: { value: new THREE.Color(pal.body) },
+        uBodyDeep: { value: new THREE.Color(pal.deep) },
+        uEdgeColor: { value: new THREE.Color(pal.edge) },
+        uBowColor: { value: new THREE.Color(pal.bow) },
       },
       transparent: true,
       depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-    const edgeMat = new THREE.LineBasicMaterial({
-      color: pal.edge,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-    });
-    const coreMat = new THREE.SpriteMaterial({
-      map: glintTex,
-      color: pal.gem,
-      transparent: true,
-      opacity: 0.56,
       blending: THREE.AdditiveBlending,
-      depthWrite: false,
     });
-
-    const mesh = new THREE.Mesh(crystalGeo, glassMat);
-    mesh.scale.set(0.76, 1.26, 0.76);
-    const edges = new THREE.LineSegments(crystalEdgesGeo, edgeMat);
-    edges.scale.set(0.77, 1.27, 0.77);
-    const pave = new THREE.Points(crystalPaveGeo, paveMat);
-    const core = new THREE.Sprite(coreMat);
-    core.scale.set(0.82, 0.82, 1);
-
-    g.add(mesh, edges, pave, core);
-    return {
-      group: g,
-      shaderUniforms: [glassMat.uniforms, paveMat.uniforms],
-      paveMat,
-      lineMats: [edgeMat],
-      glintMats: [coreMat],
-      disposables: [glassMat, paveMat, edgeMat, coreMat],
-    };
+    const points = new THREE.Points(giftGeo, mat);
+    return { obj: points, mat };
   }
 
   const gifts = [];
@@ -880,35 +853,33 @@ export function createSantaSystem(scene, emitBurstFn) {
   }
 
   function spawnGift(x, y, z) {
-    const pal = currentPalette[Math.floor(Math.random() * currentPalette.length)];
-    const isCrystal = Math.random() < 0.32;
-    const built = isCrystal ? createCrystalPrismMesh(pal) : createCrystalGiftMesh(pal);
-    const obj = built.group;
-    const baseScale = isCrystal ? (0.54 + Math.random() * 0.24) : (0.58 + Math.random() * 0.22);
-    const targetScale = obj.scale.clone().multiplyScalar(baseScale);
-    obj.scale.setScalar(0.001);
-    built.lineMats.forEach((m) => { m.userData.baseOpacity = m.opacity; });
-    built.glintMats.forEach((m) => { m.userData.baseOpacity = m.opacity; });
+    const pal = nextGiftPalette();
+    const { obj, mat } = createParticleGift(pal);
+    // 精致小巧比例，衬托星钻圣诞树主景而不喧宾夺主
+    const targetScale = 0.80 + Math.random() * 0.22;
+    obj.scale.setScalar(0.01);
 
-    obj.position.set(x - 1.4, y - 0.35, z + 2.4 + (Math.random() - 0.5) * 4.4);
-    obj.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * 0.5);
+    // 从雪橇车厢后方优雅洒落，景深略微前移让礼盒细节清晰通透
+    obj.position.set(x - 3.6, y - 0.65, z + 4.2 + (Math.random() - 0.5) * 5.2);
+
+    // 经典 3/4 立体透视朝向，清晰呈现单圈竖丝带、纯净侧面与极简双翼星金蝴蝶结
+    const baseTiltX = 0.14 + (Math.random() - 0.5) * 0.18;
+    const baseTiltZ = (Math.random() - 0.5) * 0.16;
+    const startYaw = (Math.random() < 0.5 ? 1 : -1) * (0.34 + Math.random() * 0.36);
+    obj.rotation.set(baseTiltX, startYaw, baseTiltZ);
     santaGroup.add(obj);
 
     gifts.push({
       obj,
-      shaderUniforms: built.shaderUniforms,
-      paveMat: built.paveMat,
-      lineMats: built.lineMats,
-      glintMats: built.glintMats,
-      disposables: built.disposables,
+      mat,
       targetScale,
       age: 0,
-      vx: (Math.random() - 0.5) * 1.1,
-      vy: -1.32 - Math.random() * 0.88,
-      vz: (Math.random() - 0.35) * 0.5,
-      rx: (Math.random() - 0.5) * 0.95,
-      ry: (0.65 + Math.random() * 0.95) * (Math.random() < 0.5 ? 1 : -1),
-      rz: (Math.random() - 0.5) * 0.72,
+      vx: (Math.random() - 0.5) * 1.25,
+      vy: -1.12 - Math.random() * 0.65,
+      vz: (Math.random() - 0.35) * 0.42,
+      ry: (0.32 + Math.random() * 0.34) * (Math.random() < 0.5 ? 1 : -1),
+      baseTiltX,
+      baseTiltZ,
       swayPhase: Math.random() * Math.PI * 2,
     });
   }
@@ -936,10 +907,10 @@ export function createSantaSystem(scene, emitBurstFn) {
         sleighMat.opacity = Math.min(0.94, edgeFade * 2.5);
 
         dropTimer += dt;
-        if (flyT > 0.10 && flyT < 0.88 && dropTimer >= 0.28) {
+        if (flyT > 0.14 && flyT < 0.86 && dropTimer >= 0.85) {
           dropTimer = 0;
           spawnGift(x, y, z);
-          if (emitBurstFn) emitBurstFn(x - 1.6, y - 0.2, z, 6, 0.72, 0.12);
+          if (emitBurstFn) emitBurstFn(x - 3.7, y - 0.45, z, 6, 0.72, 0.12);
         }
       }
     }
@@ -947,33 +918,34 @@ export function createSantaSystem(scene, emitBurstFn) {
     for (let i = gifts.length - 1; i >= 0; i--) {
       const g = gifts[i];
       g.age += dt;
-      g.paveMat.uniforms.uTime.value = elapsed;
+      g.mat.uniforms.uTime.value = elapsed;
 
-      if (g.age < 0.4) {
-        const pop = Math.min(1, g.age / 0.36);
-        const ease = 1 - Math.pow(1 - pop, 3);
-        g.obj.scale.copy(g.targetScale).multiplyScalar(ease);
-      }
+      // 诞生凝聚动画（0.48s 从旋转微尘汇聚成型）
+      const rev = Math.min(1, g.age / 0.48);
+      const revEase = 1 - Math.pow(1 - rev, 3);
+      g.mat.uniforms.uReveal.value = revEase;
+      g.obj.scale.setScalar(g.targetScale * (0.28 + 0.72 * revEase));
 
-      g.obj.position.x += (g.vx + Math.sin(elapsed * 1.7 + g.swayPhase) * 0.42) * dt;
+      g.obj.position.x += (g.vx + Math.sin(elapsed * 1.45 + g.swayPhase) * 0.38) * dt;
       g.obj.position.y += g.vy * dt;
       g.obj.position.z += g.vz * dt;
-      g.obj.rotation.x += g.rx * dt;
+
+      // 从容慢旋 + 轻柔摆动，清晰展现立体微砂礼盒与顶部镂空蝴蝶结
       g.obj.rotation.y += g.ry * dt;
-      g.obj.rotation.z += g.rz * dt;
+      g.obj.rotation.x = g.baseTiltX + Math.sin(elapsed * 1.25 + g.swayPhase) * 0.11;
+      g.obj.rotation.z = g.baseTiltZ + Math.cos(elapsed * 1.15 + g.swayPhase) * 0.11;
 
       const heightAboveSea = g.obj.position.y - TREE_BASE_Y;
-      const fade = heightAboveSea < 2.0 ? Math.max(0, heightAboveSea / 2.0) : 1.0;
-      const twinkle = 0.62 + 0.38 * Math.sin(elapsed * 4.8 + g.swayPhase);
+      const dissolve = heightAboveSea < 2.3 ? Math.min(1, Math.max(0, 1 - heightAboveSea / 2.3)) : 0.0;
+      const fade = heightAboveSea < 2.2 ? Math.max(0, heightAboveSea / 2.2) : 1.0;
 
-      g.shaderUniforms.forEach((u) => { u.uOpacity.value = fade; });
-      g.lineMats.forEach((m) => { m.opacity = (m.userData.baseOpacity ?? 0.65) * fade; });
-      g.glintMats.forEach((m) => { m.opacity = (m.userData.baseOpacity ?? 0.8) * twinkle * fade; });
+      g.mat.uniforms.uDissolve.value = dissolve;
+      g.mat.uniforms.uOpacity.value = fade * Math.min(1, g.age / 0.24);
 
       if (g.obj.position.y <= TREE_BASE_Y + 0.15) {
-        if (emitBurstFn) emitBurstFn(g.obj.position.x, TREE_BASE_Y + 0.18, g.obj.position.z, 16, 0.95, 1.05);
+        if (emitBurstFn) emitBurstFn(g.obj.position.x, TREE_BASE_Y + 0.18, g.obj.position.z, 18, 0.95, 1.08);
         santaGroup.remove(g.obj);
-        g.disposables.forEach((m) => m.dispose());
+        g.mat.dispose();
         gifts.splice(i, 1);
       }
     }
@@ -981,8 +953,9 @@ export function createSantaSystem(scene, emitBurstFn) {
 
   function setTheme(th, themeKey) {
     sleighMat.color.set(th.starTint);
-    if (themeKey && CRYSTAL_PALETTES[themeKey]) {
-      currentPalette = CRYSTAL_PALETTES[themeKey];
+    if (themeKey && THEME_GIFT_PALETTES[themeKey]) {
+      activePalette = THEME_GIFT_PALETTES[themeKey];
+      lastColorIdx = -1;
     }
   }
 

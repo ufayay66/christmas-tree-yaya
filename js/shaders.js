@@ -9,19 +9,25 @@ export const TREE_SAND_VERT = `
   attribute float aBirth;
   attribute float aHeight;
   attribute float aAccent;
+  attribute float aGiftRole;
   uniform float uTime;
   uniform float uPixelRatio;
   uniform float uGrow;
   uniform float uSweep;
   uniform float uBeat;
+  uniform float uGiftMode;
   varying vec3 vColor;
   varying float vAlpha;
   varying float vAccent;
   varying float vFlash;
+  varying float vGiftMode;
+  varying float vGiftRole;
 
   void main() {
     vColor = color;
     vAccent = aAccent;
+    vGiftMode = uGiftMode;
+    vGiftRole = aGiftRole;
 
     float reveal = smoothstep(aBirth - 0.045, aBirth + 0.025, uGrow);
     float birthPop = sin(clamp((uGrow - (aBirth - 0.045)) / 0.09, 0.0, 1.0) * 3.14159);
@@ -41,8 +47,11 @@ export const TREE_SAND_VERT = `
     vAlpha = reveal * clamp(0.50 + 0.44 * twinkle + vFlash * 0.32, 0.0, 0.98);
 
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    float maxPx = aAccent > 0.7 ? 10.2 : 4.2;
-    float baseSz = aSize * (0.94 + 0.36 * twinkle + vFlash * 0.35) * uPixelRatio;
+    float isGold = step(0.5, aGiftRole);
+    float giftMaxPx = mix(4.6, 5.2, isGold);
+    float maxPx = mix(aAccent > 0.7 ? 10.2 : 4.2, giftMaxPx, uGiftMode);
+    float giftBoost = mix(1.26, 1.12, isGold);
+    float baseSz = aSize * mix(1.0, giftBoost, uGiftMode) * (0.94 + 0.36 * twinkle + vFlash * 0.35) * uPixelRatio;
     gl_PointSize = reveal > 0.005 ? clamp(baseSz * (23.5 / max(1.0, -mvPos.z)), 1.15, maxPx) : 0.0;
     gl_Position = projectionMatrix * mvPos;
   }
@@ -53,6 +62,8 @@ export const TREE_SAND_FRAG = `
   varying float vAlpha;
   varying float vAccent;
   varying float vFlash;
+  varying float vGiftMode;
+  varying float vGiftRole;
 
   void main() {
     if (vAlpha < 0.01) discard;
@@ -60,15 +71,29 @@ export const TREE_SAND_FRAG = `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    float core = exp(-d * d * 36.0);
+    float isGold = step(0.5, vGiftRole);
+
+    // 盒内悬空翡翠星尘饱满明亮、细密晶莹；金丝棱边与顶面蝴蝶结纤细均匀、角点自然微亮
+    float coreSharp = mix(36.0, mix(30.0, 28.0, isGold), vGiftMode);
+    float core = exp(-d * d * coreSharp);
+    float softHalo = exp(-d * d * 10.5) * (0.14 * (1.0 - isGold) + 0.22 * isGold) * vGiftMode;
     float crossH = exp(-abs(uv.y) * 48.0) * exp(-abs(uv.x) * 6.5);
     float crossV = exp(-abs(uv.x) * 48.0) * exp(-abs(uv.y) * 6.5);
-    float rays = (crossH + crossV) * smoothstep(0.65, 1.0, vAccent) * (0.3 + 0.7 * vFlash);
+    float rayWeight = mix(smoothstep(0.65, 1.0, vAccent) * (0.3 + 0.7 * vFlash), isGold * 0.12 * vFlash, vGiftMode);
+    float rays = (crossH + crossV) * rayWeight;
 
-    float shape = clamp(core + rays * 0.92, 0.0, 1.0);
-    vec3 col = mix(vColor, vec3(1.0), clamp(core * 0.28 + vFlash * 0.26, 0.0, 0.62));
-    col *= (1.02 + 0.32 * vFlash);
-    gl_FragColor = vec4(col, shape * vAlpha);
+    float shape = clamp(core + softHalo + rays * 0.92, 0.0, 1.0);
+    float whiteMix = mix(
+      clamp(core * 0.28 + vFlash * 0.26, 0.0, 0.62),
+      mix(clamp(core * 0.10, 0.0, 0.16), clamp(core * 0.16, 0.0, 0.28), isGold),
+      vGiftMode
+    );
+    vec3 col = mix(vColor, vec3(1.0, 0.97, 0.86), whiteMix);
+    float giftLum = mix(1.36 + 0.34 * vFlash, 0.78 + 0.20 * vFlash, isGold);
+    col *= mix(1.02 + 0.32 * vFlash, giftLum, vGiftMode);
+    float giftAlpha = mix(0.76, 0.30, isGold);
+    float outAlpha = shape * vAlpha * mix(1.0, giftAlpha, vGiftMode);
+    gl_FragColor = vec4(col, outAlpha);
   }
 `;
 

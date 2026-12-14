@@ -1,7 +1,7 @@
 // 星钻圣诞树 · 交互控制、照片 360° 旋飞出入、钻石银河雨、音乐律动与精准手势对接
-import { createStarlightScene } from './scene.js?v=44';
+import { createStarlightScene } from './scene.js?v=58';
 import { createGestureController } from './gestures.js?v=43';
-import { loadPhotoNotes, savePhotoNote, loadWishes, saveWish, THEMES } from './config.js?v=22';
+import { loadPhotoNotes, savePhotoNote, loadWishes, saveWish, THEMES } from './config.js?v=58';
 import { loadAllPhotos, saveUploadedFiles, clearUploadedPhotos } from './photoStore.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +20,7 @@ let currentPhotoIdx = -1;
 let photoOpen = false;
 let photoAnimTimer = null;
 
-const app = createStarlightScene(container, (idx) => openPolaroid(idx));
+const app = createStarlightScene(container, (idx) => openPolaroid(idx), () => handleOpenGift());
 
 // 启动时自动加载 photos/ 文件夹 + 浏览器本地导入的回忆照片（空相册也能优雅运行）
 async function syncPhotos(silent = true) {
@@ -69,11 +69,34 @@ container.addEventListener('wheel', (e) => {
   app.ctrl.targetZoom = Math.max(15, Math.min(40, app.ctrl.targetZoom + e.deltaY * 0.016));
 }, { passive: false });
 
-// 2. 四大主题、四大形态、重播点亮与钻石银河雨
+// 2. 主题、形态（圣诞树 / 礼物盒 / 散落星云）、重播与仪式
+function syncShapeButtons() {
+  document.querySelectorAll('#shapeGroup .pill').forEach((b) => b.classList.toggle('active', b.dataset.shape === app.activeShape));
+  document.querySelectorAll('[data-shape-quick]').forEach((b) => b.classList.toggle('active', b.dataset.shapeQuick === app.activeScene));
+}
+
+function handleOpenGift() {
+  if (!app.openGiftBox()) return;
+  syncShapeButtons();
+  showToast('礼物已打开 · 散开星云，回忆照片绽放 ✦');
+}
+
 function selectShape(shapeKey, label) {
-  document.querySelectorAll('#shapeGroup .pill').forEach((b) => b.classList.toggle('active', b.dataset.shape === shapeKey));
-  document.querySelectorAll('[data-shape-quick]').forEach((b) => b.classList.toggle('active', b.dataset.shapeQuick === shapeKey));
+  if (shapeKey === 'gift') {
+    if (photoOpen) closePolaroid();
+    if (app.activeScene === 'gift' && app.activeShape === 'nebula') {
+      app.closeGiftBox();
+      syncShapeButtons();
+      if (label) showToast('星云收合，变回星钻礼物盒 ✦');
+      return;
+    }
+    app.enterGiftScene(true);
+    syncShapeButtons();
+    showToast('星尘聚合成礼物盒 · 点击礼物或张开手掌打开 ✦');
+    return;
+  }
   app.setShape(shapeKey);
+  syncShapeButtons();
   if (label) showToast(`形态变换：${label}`);
 }
 
@@ -128,8 +151,14 @@ $('bottomBar').addEventListener('click', (e) => {
 
 function triggerReplay() {
   if (photoOpen) closePolaroid();
-  selectShape('tree');
+  if (app.activeScene === 'gift') {
+    app.enterGiftScene(true);
+    syncShapeButtons();
+    showToast('星尘重新聚合成礼物盒 · 点击礼物打开 ✦');
+    return;
+  }
   app.replayIntro();
+  syncShapeButtons();
   showToast('银河缓缓绽开，领航星盘旋点亮圣诞树 ✦');
 }
 $('replayBtn').addEventListener('click', triggerReplay);
@@ -615,8 +644,22 @@ createGestureController({
       else nextSequentialPhoto();
     },
     onClosePhoto: closePolaroid,
-    onGatherTree: () => selectShape('tree'),
-    onScatterNebula: () => selectShape('nebula'),
+    // 握拳：圣诞树场景下聚拢圣诞树；礼物盒场景下变回礼物盒
+    onGatherTree: () => {
+      if (app.activeScene === 'gift') {
+        if (app.activeShape !== 'gift') {
+          app.closeGiftBox();
+          syncShapeButtons();
+        }
+      } else {
+        selectShape('tree');
+      }
+    },
+    // 五指张开：礼物盒场景下直接打开礼物散开星云并展现照片；圣诞树场景下散开星云
+    onScatterNebula: () => {
+      if (app.activeShape === 'gift') handleOpenGift();
+      else selectShape('nebula');
+    },
     onSanta: () => app.triggerSanta(),
     onFirework: () => {
       app.spawnFirework();

@@ -6,16 +6,16 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import {
   THEMES, TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R, treeRadiusAt,
   buildTreeSandPositions, buildGalaxySea,
-} from './config.js?v=22';
+} from './config.js?v=58';
 import {
   TREE_SAND_VERT, TREE_SAND_FRAG, SEA_VERT, SEA_FRAG,
   createNeedleStarTexture, createCalligraphicRibbon, createBaseHorizonGlow,
-} from './shaders.js?v=23';
+} from './shaders.js?v=58';
 import {
   createGossamerVeil, createDiamondPolaris, createFallingDiamonds,
 } from './veil.js?v=43';
 import { createStarEffects } from './effects.js?v=43';
-import { createSantaSystem } from './santa.js?v=39';
+import { createSantaSystem } from './santa.js?v=46';
 import { createAuroraBackdrop } from './auroraBg.js?v=43';
 
 const TREE_COUNT = 34000;
@@ -28,7 +28,7 @@ const LEAD_START = 1.6;   // 银河绽开近半时，领航星从容起飞
 const LEAD_DUR = 7.8;     // 领航星优雅缓慢盘旋上升耗时（比之前慢一倍）
 const LEAD_END = LEAD_START + LEAD_DUR; // 9.4s 落定树顶
 
-export function createStarlightScene(container, onPhotoClick) {
+export function createStarlightScene(container, onPhotoClick, onGiftClick) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#040b1e');
   scene.fog = new THREE.FogExp2('#040b1e', 0.011);
@@ -103,12 +103,14 @@ export function createStarlightScene(container, onPhotoClick) {
   treeGeo.setAttribute('aBirth', new THREE.BufferAttribute(shapes.births, 1));
   treeGeo.setAttribute('aHeight', new THREE.BufferAttribute(shapes.heights, 1));
   treeGeo.setAttribute('aAccent', new THREE.BufferAttribute(shapes.isAccent, 1));
+  treeGeo.setAttribute('aGiftRole', new THREE.BufferAttribute(shapes.giftRoles, 1));
 
   const treeMat = new THREE.ShaderMaterial({
     vertexShader: TREE_SAND_VERT, fragmentShader: TREE_SAND_FRAG,
     uniforms: {
       uTime: { value: 0 }, uPixelRatio: { value: dpr },
       uGrow: { value: 0 }, uSweep: { value: 0 }, uBeat: { value: 0 },
+      uGiftMode: { value: 0 },
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true,
   });
@@ -208,12 +210,69 @@ export function createStarlightScene(container, onPhotoClick) {
     });
   }
 
-  // 主题、形态与开场导演状态机
-  let activeTheme = 'silver', activeShape = 'tree', introTime = 0, introLandedBurst = false;
+  // 主题、场景（圣诞树 / 礼物盒）、粒子形态与开场导演状态机
+  let activeTheme = 'silver', activeScene = 'tree', activeShape = 'tree', introTime = 0, introLandedBurst = false;
+  let morphRate = 3.6;
+  const GIFT_CENTER = new THREE.Vector3(0, 1.95, 0);
   const TREETOP_LOCAL = new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0);
   const treetopWorld = new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0);
 
+  // 礼物盒点击碰撞体（仅在礼物盒闭合态启用，点击即可打开礼物盒散开星云并展现照片）
+  const giftHitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(9.8, 11.4, 9.8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  giftHitMesh.position.set(0, 2.25, 0);
+  giftHitMesh.visible = false;
+  root.add(giftHitMesh);
+
+  function applyParticleColors(useGiftPalette) {
+    const th = THEMES[activeTheme];
+    if (!th) return;
+    const tc = new THREE.Color();
+    const colAttr = treeGeo.attributes.color;
+    const bodyCols = th.giftBodyColors || th.treeColors;
+    const ribCols = th.giftRibbonColors || th.treeColors;
+    const roles = shapes.giftRoles;
+    for (let i = 0; i < TREE_COUNT; i++) {
+      if (useGiftPalette) {
+        const pal = roles[i] > 0.5 ? ribCols : bodyCols;
+        tc.set(pal[i % pal.length]);
+      } else {
+        tc.set(th.treeColors[i % th.treeColors.length]);
+      }
+      colAttr.setXYZ(i, tc.r, tc.g, tc.b);
+    }
+    colAttr.needsUpdate = true;
+  }
+
+  const GIFT_HERO_ROT_Y = 0.68;  // 经典微俯 3/4 棱角正立面视角（完整展现顶面平伏金丝蝴蝶结与双透光翡翠立面，不自转）
+  const GIFT_HERO_ROT_X = 0.20;
+
+  function setGiftRenderStyle(enabled) {
+    treeMat.uniforms.uGiftMode.value = enabled ? 1.0 : 0.0;
+    const nextBlend = enabled ? THREE.AdditiveBlending : THREE.NormalBlending;
+    if (treeMat.blending !== nextBlend) {
+      treeMat.blending = nextBlend;
+      treeMat.needsUpdate = true;
+    }
+  }
+
   function replayIntro() {
+    activeScene = 'tree';
+    activeShape = 'tree';
+    targetPos = shapes.tree;
+    morphRate = 3.6;
+    morphDirty = false;
+    treeGeo.attributes.position.array.set(shapes.tree);
+    treeGeo.attributes.position.needsUpdate = true;
+    setGiftRenderStyle(false);
+    applyParticleColors(false);
+    giftHitMesh.visible = false;
+    ribbon.group.visible = true;
+    baseGlow.mesh.visible = true;
+    veil.group.visible = true;
+    polaris.group.visible = true;
     introTime = 0;
     introLandedBurst = false;
     treeMat.uniforms.uGrow.value = 0;
@@ -223,8 +282,75 @@ export function createStarlightScene(container, onPhotoClick) {
     ribbon.update(0, 0);
     veil.update(0, 0);
     effects.resetTrail();
-    photoGroup.children.forEach((cg) => cg.scale.setScalar(0.001));
-    if (activeShape !== 'tree') setShape('tree');
+    photoGroup.children.forEach((cg) => {
+      cg.position.copy(cg.userData.treePos);
+      cg.scale.setScalar(0.001);
+    });
+  }
+
+  // 进入礼物盒场景：粒子从漫天星尘优雅聚合成 3D 璀璨礼物盒，回忆照片藏于盒中静待开启
+  function enterGiftScene(coalesce = true) {
+    activeScene = 'gift';
+    activeShape = 'gift';
+    targetPos = shapes.gift;
+    morphRate = coalesce ? 2.55 : 3.6;
+    morphDirty = true;
+    ribbon.group.visible = false;
+    baseGlow.mesh.visible = false;
+    veil.group.visible = false;
+    polaris.group.visible = false;
+    giftHitMesh.visible = true;
+    introTime = LEAD_END + 1.5;
+    introLandedBurst = true;
+    treeMat.uniforms.uGrow.value = 1.0;
+    seaMat.uniforms.uSeaReveal.value = 1.0;
+    effects.updateLeadStar(1, false, 0, false);
+    setGiftRenderStyle(true);
+    applyParticleColors(true);
+
+    // 固定朝向参考图同款正前方微露左侧面的优雅视角，不自转
+    ctrl.targetRotY = GIFT_HERO_ROT_Y;
+    ctrl.targetRotX = GIFT_HERO_ROT_X;
+
+    if (coalesce) {
+      const posArr = treeGeo.attributes.position.array;
+      const neb = shapes.nebula;
+      for (let i = 0; i < posArr.length; i++) {
+        posArr[i] = neb[i] * 1.18;
+      }
+      treeGeo.attributes.position.needsUpdate = true;
+      ctrl.rotY = GIFT_HERO_ROT_Y;
+      ctrl.rotX = GIFT_HERO_ROT_X;
+      effects.emitSparkBurst(0, 2.05, 0, 56, 1.4, 0.25);
+    }
+  }
+
+  // 点击礼物盒或五指张开：礼物盒爆裂绽放为漫天星云，回忆照片从盒心飞涌而出
+  function openGiftBox() {
+    if (activeShape !== 'gift') return false;
+    activeScene = 'gift';
+    activeShape = 'nebula';
+    targetPos = shapes.nebula;
+    morphRate = 3.8;
+    morphDirty = true;
+    giftHitMesh.visible = false;
+    setGiftRenderStyle(false);
+    effects.emitSparkBurst(0, 2.05, 0, 110, 2.25, 0.55);
+    return true;
+  }
+
+  // 礼物模式下握拳：漫天星云与照片重新聚拢收合回 3D 礼物盒并归位默认正视角
+  function closeGiftBox() {
+    activeScene = 'gift';
+    activeShape = 'gift';
+    targetPos = shapes.gift;
+    morphRate = 3.4;
+    morphDirty = true;
+    giftHitMesh.visible = true;
+    ctrl.targetRotY = GIFT_HERO_ROT_Y;
+    ctrl.targetRotX = GIFT_HERO_ROT_X;
+    setGiftRenderStyle(true);
+    applyParticleColors(true);
   }
 
   function setTheme(key) {
@@ -249,14 +375,9 @@ export function createStarlightScene(container, onPhotoClick) {
     santa.setTheme(th, key);
     effects.setEffectTheme(key, th);
 
-    const tc = new THREE.Color();
-    const colAttr = treeGeo.attributes.color;
-    for (let i = 0; i < TREE_COUNT; i++) {
-      tc.set(th.treeColors[i % th.treeColors.length]);
-      colAttr.setXYZ(i, tc.r, tc.g, tc.b);
-    }
-    colAttr.needsUpdate = true;
+    applyParticleColors(activeScene === 'gift');
 
+    const tc = new THREE.Color();
     const cDeep = new THREE.Color(th.seaDeep), cMid = new THREE.Color(th.seaMid), cCrest = new THREE.Color(th.seaCrest);
     const seaCol = seaGeo.attributes.color;
     for (let i = 0; i < SEA_COUNT; i++) {
@@ -270,14 +391,27 @@ export function createStarlightScene(container, onPhotoClick) {
 
   function setShape(key) {
     if (!shapes[key]) return;
+    if (key === 'gift') {
+      const shouldCoalesce = activeScene !== 'gift';
+      enterGiftScene(shouldCoalesce);
+      return;
+    }
+    if (key === 'tree') {
+      const wasGift = activeScene === 'gift';
+      activeScene = 'tree';
+      if (wasGift) applyParticleColors(false);
+    }
+    setGiftRenderStyle(false);
     activeShape = key;
     targetPos = shapes[key];
+    morphRate = 3.6;
     morphDirty = true;
     const isTree = key === 'tree';
     ribbon.group.visible = isTree;
     baseGlow.mesh.visible = isTree;
     veil.group.visible = isTree;
     polaris.group.visible = isTree;
+    giftHitMesh.visible = false;
     if (!isTree && introTime < LEAD_END) {
       introTime = LEAD_END + 1.5;
       treeMat.uniforms.uGrow.value = 1;
@@ -337,10 +471,21 @@ export function createStarlightScene(container, onPhotoClick) {
   };
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
   function hitTestPhoto(clientX, clientY) {
-    if (!photosVisible) return false;
     pointer.x = (clientX / window.innerWidth) * 2 - 1;
     pointer.y = -(clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
+
+    // 礼物盒闭合态：点击礼物盒本体直接打开，散开星云并展现回忆照片
+    if (activeShape === 'gift' && giftHitMesh.visible) {
+      const giftHits = raycaster.intersectObject(giftHitMesh, false);
+      if (giftHits.length) {
+        onGiftClick?.();
+        return true;
+      }
+      return false;
+    }
+
+    if (!photosVisible) return false;
     const hits = raycaster.intersectObjects(photoMeshes, false);
     if (hits.length && hits[0].object.userData.photoIndex !== undefined) {
       onPhotoClick(hits[0].object.userData.photoIndex);
@@ -419,8 +564,10 @@ export function createStarlightScene(container, onPhotoClick) {
       seaMat.uniforms.uPulseR.value = Math.min(28, after * 14.0);
     }
 
-    // 缓缓优雅自转
-    if (ctrl.autoSpin) ctrl.targetRotY += dt * (introTime < LEAD_END ? 0.12 : 0.16);
+    // 圣诞树与星云缓缓优雅自转；礼物盒闭合态保持默认经典正面不自转
+    if (ctrl.autoSpin && activeShape !== 'gift') {
+      ctrl.targetRotY += dt * (introTime < LEAD_END ? 0.12 : 0.16);
+    }
     ctrl.rotY += (ctrl.targetRotY - ctrl.rotY) * 0.08;
     ctrl.rotX += (ctrl.targetRotX - ctrl.rotX) * 0.08;
     ctrl.zoom += (ctrl.targetZoom - ctrl.zoom) * 0.08;
@@ -439,7 +586,7 @@ export function createStarlightScene(container, onPhotoClick) {
 
     invRootQuat.copy(root.quaternion).invert();
 
-    const speed = Math.min(1, dt * 3.6);
+    const speed = Math.min(1, dt * morphRate);
     if (morphDirty) {
       const posArr = treeGeo.attributes.position.array;
       let maxDiff = 0;
@@ -456,12 +603,13 @@ export function createStarlightScene(container, onPhotoClick) {
       treeGeo.attributes.position.needsUpdate = true;
     }
 
+    const isGiftClosed = activeShape === 'gift';
     const targetPhotoScale = activeShape === 'tree' ? 1.0 : 2.15;
     photoGroup.children.forEach((cg, idx) => {
-      const dst = activeShape === 'tree' ? cg.userData.treePos : cg.userData.nebulaPos;
-      cg.position.lerp(dst, speed * 0.9);
-      cg.position.y += Math.sin(elapsed * 1.3 + idx) * 0.0016;
-      const shouldShow = grow >= cg.userData.heightNorm && idx !== hiddenPhotoIdx;
+      const dst = isGiftClosed ? GIFT_CENTER : (activeShape === 'tree' ? cg.userData.treePos : cg.userData.nebulaPos);
+      cg.position.lerp(dst, Math.min(1, dt * 3.8));
+      if (!isGiftClosed) cg.position.y += Math.sin(elapsed * 1.3 + idx) * 0.0016;
+      const shouldShow = !isGiftClosed && grow >= cg.userData.heightNorm && idx !== hiddenPhotoIdx;
       const hoverBoost = idx === hoveredPhotoIdx ? 1.32 : 1.0;
       const goal = shouldShow ? targetPhotoScale * hoverBoost : 0.001;
       cg.scale.setScalar(THREE.MathUtils.lerp(cg.scale.x, goal, Math.min(1, dt * 8.0)));
@@ -494,18 +642,20 @@ export function createStarlightScene(container, onPhotoClick) {
   }
 
   return {
-    setTheme, setShape, setPhotosVisible, setPhotoHiddenIndex, setHoveredPhotoIndex,
+    setTheme, setShape, enterGiftScene, openGiftBox, closeGiftBox,
+    setPhotosVisible, setPhotoHiddenIndex, setHoveredPhotoIndex,
     setGesturePerfMode, getPhotoScreenOffset, findNearestPhotoAtScreen, replayIntro, rebuildPhotos,
     triggerDiamondRain: () => effects.triggerDiamondRain(8.0),
     triggerAuroraRise: () => effects.triggerAuroraRise(7.5),
     emitWandAtScreen,
-    emitCelebrationBurst: () => effects.emitSparkBurst(0, TREE_BASE_Y + TREE_HEIGHT + 0.45, 0, 72, 1.5, 0.35),
+    emitCelebrationBurst: () => effects.emitSparkBurst(0, activeScene === 'gift' ? 1.95 : TREE_BASE_Y + TREE_HEIGHT + 0.45, 0, 72, 1.5, 0.35),
     triggerSanta: () => santa.launchSanta(),
     spawnFirework: () => effects.spawnFirework(),
     launchWishStar: () => effects.launchWishStar(activeTheme),
     launchBlessingFirework: (text) => effects.launchBlessingFirework(text, 6.0),
     hitTestPhoto, ctrl,
     get activeTheme() { return activeTheme; },
+    get activeScene() { return activeScene; },
     get activeShape() { return activeShape; },
     get photos() { return photos; },
   };
