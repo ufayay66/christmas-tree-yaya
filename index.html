@@ -49,6 +49,9 @@
     <button class="orb-btn active" data-shape-quick="tree" title="星钻圣诞树">
       <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L5.5 13h4L6.5 19h11l-3-6h4L12 3z"/><line x1="12" y1="19" x2="12" y2="21.5"/></svg>
     </button>
+    <button class="orb-btn" data-shape-quick="gift" title="星钻礼物盒">
+      <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="4" rx="1"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/><line x1="12" y1="9" x2="12" y2="21"/><path d="M12 9H8.5a2.5 2.5 0 1 1 0-5C11 4 12 9 12 9z"/><path d="M12 9h3.5a2.5 2.5 0 1 0 0-5C13 4 12 9 12 9z"/></svg>
+    </button>
     <span class="bar-divider" aria-hidden="true"></span>
     <button class="orb-btn" id="quickBlessingBtn" title="烟花祝福">
       <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="3" x2="12" y2="7"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="12" x2="7" y2="12"/><line x1="17" y1="12" x2="21" y2="12"/><line x1="5.6" y1="5.6" x2="8.5" y2="8.5"/><line x1="15.5" y1="15.5" x2="18.4" y2="18.4"/><line x1="18.4" y1="5.6" x2="15.5" y2="8.5"/><line x1="8.5" y1="15.5" x2="5.6" y2="18.4"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
@@ -95,6 +98,10 @@
           <button class="pill icon-pill active" data-shape="tree">
             <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L5.5 13h4L6.5 19h11l-3-6h4L12 3z"/><line x1="12" y1="19" x2="12" y2="21.5"/></svg>
             <span class="pill-text">星钻圣诞树</span>
+          </button>
+          <button class="pill icon-pill" data-shape="gift">
+            <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9" width="17" height="4" rx="1"/><path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/><line x1="12" y1="9" x2="12" y2="21"/><path d="M12 9H8.5a2.5 2.5 0 1 1 0-5C11 4 12 9 12 9z"/><path d="M12 9h3.5a2.5 2.5 0 1 0 0-5C13 4 12 9 12 9z"/></svg>
+            <span class="pill-text">星钻礼物盒</span>
           </button>
           <button class="pill icon-pill" data-shape="nebula">
             <svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.5 4.2 4.2 1.5-4.2 1.5-1.5 4.2-1.5-4.2-4.2-1.5 4.2-1.5L12 3.5z"/><circle cx="18" cy="17" r="1.1" fill="currentColor" stroke="none"/><circle cx="6.5" cy="17.5" r="0.9" fill="currentColor" stroke="none"/></svg>
@@ -257,8 +264,8 @@
         <div class="guide-group">
           <div class="guide-group-title">单手姿态</div>
           <div class="guide-grid">
-            <div class="guide-item"><span class="g-key">五指张开</span><span class="g-val">散开星云 · 移掌 3D 环绕视角</span></div>
-            <div class="guide-item"><span class="g-key">握拳</span><span class="g-val">聚拢星钻圣诞树</span></div>
+            <div class="guide-item"><span class="g-key">五指张开</span><span class="g-val">散开星云 / 打开礼物盒展现照片 · 移掌旋转</span></div>
+            <div class="guide-item"><span class="g-key">握拳</span><span class="g-val">聚拢圣诞树 / 变回礼物盒 / 收起照片</span></div>
             <div class="guide-item"><span class="g-key">竖大拇指</span><span class="g-val">召唤星光雪橇洒水晶礼盒</span></div>
             <div class="guide-item"><span class="g-key">摇滚（食+小指）</span><span class="g-val">左右高空盛大五彩烟花</span></div>
           </div>
@@ -350,6 +357,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script type="module" src="./js/interact.js?v=44"></script>
+  <script type="module" src="./js/interact.js?v=58"></script>
 </body>
 </html>
